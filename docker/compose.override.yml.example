@@ -1,0 +1,6 @@
+
+services:
+  node:
+    volumes:
+      - ../src:/app
+    command: bash -c
