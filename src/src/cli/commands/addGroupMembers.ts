@@ -1,10 +1,7 @@
 import * as commander from 'commander';
-import {
-  getPersistentClient,
-  publicAddressesToInboxesIds
-} from '../../utils/xmtp';
 import { Dm, ExtractCodecContentTypes, Group } from '@xmtp/node-sdk';
 import { writeLine } from '../io';
+import { XmtpService } from '../../utils/xmtp';
 
 export const addAddGroupMembersCommand = (program: commander.Command) => {
   program
@@ -12,7 +9,7 @@ export const addAddGroupMembersCommand = (program: commander.Command) => {
     .argument('groupId')
     .argument('membersPublicAddresses...')
     .action(async (groupId, membersPublicAddresses) => {
-      const client = getPersistentClient();
+      const client = XmtpService.getPersistentClient();
       if (!client) {
         return;
       }
@@ -27,7 +24,7 @@ export const addAddGroupMembersCommand = (program: commander.Command) => {
 
       let inboxes: Array<string> = [];
       try {
-        inboxes = await publicAddressesToInboxesIds(client, membersPublicAddresses);
+        inboxes = await XmtpService.publicAddressesToInboxesIds(client, membersPublicAddresses);
       } catch (e: any) {
         writeLine(e.toString());
 

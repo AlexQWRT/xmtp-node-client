@@ -1,5 +1,4 @@
 import * as commander from 'commander';
-import { getPersistentClient, initPersistentClient } from '../../utils/xmtp';
 import { addExitCommand } from './exit';
 import { exit, isExit } from '../exit';
 import { readArgs, writeLine } from '../io';
@@ -8,6 +7,8 @@ import { addCreateGroupCommand } from './createGroup';
 import { addSendMessageCommand } from './sendMessage';
 import { addAddGroupMembersCommand } from './addGroupMembers';
 import { addDeleteGroupMembersCommand } from './deleteGroupMembers';
+import { XmtpService } from '../../utils/xmtp';
+import { addMyIdentifierCommand } from './myIdentifier';
 
 
 export const addStartCommand = (program: commander.Command) => {
@@ -17,8 +18,8 @@ export const addStartCommand = (program: commander.Command) => {
     .action(async (privateKey) => {
       writeLine('Initializing...');
 
-      await initPersistentClient(privateKey);
-      const client = getPersistentClient();
+      await XmtpService.initPersistentClient(privateKey);
+      const client = XmtpService.getPersistentClient();
 
       if (!client) {
         writeLine('Unable to login');
@@ -41,6 +42,7 @@ export const addStartCommand = (program: commander.Command) => {
       const subProgram = new commander.Command();
       subProgram.exitOverride();
 
+      addMyIdentifierCommand(subProgram);
       addExitCommand(subProgram);
       addListGroupsCommand(subProgram);
       addCreateGroupCommand(subProgram);

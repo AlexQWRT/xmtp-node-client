@@ -1,7 +1,7 @@
 import * as commander from 'commander';
-import { getPersistentClient } from '../../utils/xmtp';
 import { Dm, ExtractCodecContentTypes, Group } from '@xmtp/node-sdk';
 import { writeLine } from '../io';
+import { XmtpService } from '../../utils/xmtp';
 
 export const addSendMessageCommand = (program: commander.Command) => {
   program
@@ -9,7 +9,7 @@ export const addSendMessageCommand = (program: commander.Command) => {
     .argument('groupId')
     .argument('message')
     .action(async (groupId, message) => {
-      const client = getPersistentClient();
+      const client = XmtpService.getPersistentClient();
       if (!client) {
         return;
       }

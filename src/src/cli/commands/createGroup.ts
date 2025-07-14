@@ -1,16 +1,13 @@
 import * as commander from 'commander';
-import {
-  getPersistentClient,
-  publicAddressesToInboxesIds
-} from '../../utils/xmtp';
 import { writeLine } from '../io';
+import { XmtpService } from '../../utils/xmtp';
 
 export const addCreateGroupCommand = (program: commander.Command) => {
   program
     .command('groups:create')
     .argument('publicAddresses...')
     .action(async (publicAddresses) => {
-      const client = getPersistentClient();
+      const client = XmtpService.getPersistentClient();
       if (!client) {
         return;
       }
@@ -18,7 +15,7 @@ export const addCreateGroupCommand = (program: commander.Command) => {
       let inboxes: Array<string> = [];
 
       try {
-        inboxes = await publicAddressesToInboxesIds(client, publicAddresses);
+        inboxes = await XmtpService.publicAddressesToInboxesIds(client, publicAddresses);
       } catch (e: any) {
         writeLine(e.toString());
 
@@ -26,6 +23,8 @@ export const addCreateGroupCommand = (program: commander.Command) => {
       }
 
       const group = await client.conversations.newGroup(inboxes);
+      const addAdminsPromises = inboxes.map((inbox) => group.addAdmin(inbox));
+      await Promise.all(addAdminsPromises);
       writeLine(`New group id: ${group.id}`);
     })
   ;

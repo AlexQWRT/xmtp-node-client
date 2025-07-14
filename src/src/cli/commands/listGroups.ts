@@ -1,13 +1,13 @@
 import * as commander from 'commander';
-import { getPersistentClient } from '../../utils/xmtp';
 import { writeLine } from '../io';
 import { ExtractCodecContentTypes, Group, GroupMember } from '@xmtp/node-sdk';
+import { XmtpService } from '../../utils/xmtp';
 
 export const addListGroupsCommand = (program: commander.Command) => {
   program
     .command('groups:list')
     .action(async () => {
-      const client = getPersistentClient();
+      const client = XmtpService.getPersistentClient();
       if (!client) {
         return;
       }
@@ -50,7 +50,7 @@ export const addListGroupsCommand = (program: commander.Command) => {
       groupsWithMembers.forEach(({group, members}, groupId) => {
         writeLine(`${counter}. {name: '${group.name}', id: '${groupId}'}`);
         members.map((member: GroupMember) => {
-          writeLine(`  - {memberInboxId: '${member.inboxId}'}`);
+          writeLine(`  - {memberInboxId: '${member.inboxId}, ${member.permissionLevel}'}`);
         });
 
         counter++;
