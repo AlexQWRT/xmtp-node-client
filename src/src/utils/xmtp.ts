@@ -1,5 +1,17 @@
-import { Client, Identifier, IdentifierKind, LogLevel, Signer, XmtpEnv } from '@xmtp/node-sdk';
+import {
+  Client,
+  DecodedMessage,
+  ExtractCodecContentTypes,
+  Identifier,
+  IdentifierKind, ListMessagesOptions,
+  LogLevel,
+  Signer,
+  XmtpEnv
+} from '@xmtp/node-sdk';
 import { ethers } from 'ethers';
+import { GroupMessageKind, SortDirection } from '@xmtp/node-bindings';
+
+export type MessageHandler = (message: DecodedMessage<ExtractCodecContentTypes>) => void|Promise<void>;
 
 export class XmtpService {
   private static client: Client|null = null;
@@ -118,6 +130,80 @@ export class XmtpService {
     });
 
     return inboxesIds;
+  }
+
+  public static assignEventsHandler = (client: Client, callback: MessageHandler): Promise<void> => {
+    return new Promise(async () => {
+      while (true) {
+        const stream = await client.conversations.streamAllGroupMessages();
+
+        try {
+          for await (const message of stream) {
+            if (
+              undefined === message
+              || 'application' !== message.kind
+              || client.inboxId === message.senderInboxId
+            ) {
+              continue;
+            }
+            await callback(message);
+          }
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    })
+  }
+
+  public static syncHistory = async (client: Client, callback: MessageHandler): Promise<void> => {
+    const groupsLastMessages: Map<string, DecodedMessage<ExtractCodecContentTypes> | undefined> = new Map();
+
+    let groups = client.conversations.listGroups();
+
+    for (const group of groups) {
+      const message = (await group.messages({
+        direction: SortDirection.Descending,
+        limit: 1,
+        kind: GroupMessageKind.Application,
+      }))[0] || undefined;
+
+      groupsLastMessages.set(group.id, message);
+    }
+
+    await client.conversations.syncAll();
+    groups = client.conversations.listGroups();
+
+    for (const group of groups) {
+      const listOptions: ListMessagesOptions = {
+        limit: 2,
+        kind: GroupMessageKind.Application,
+      };
+      let lastGroupMessage = groupsLastMessages.get(group.id);
+
+      if (undefined !== lastGroupMessage) {
+        listOptions.sentAfterNs = lastGroupMessage.sentAtNs;
+      }
+
+      let newMessages: Array<DecodedMessage<ExtractCodecContentTypes>>;
+
+      do {
+        newMessages = (await group.messages(listOptions))
+          .filter((message) => message.id !== lastGroupMessage?.id)
+        ;
+
+        for (const newMessage of newMessages) {
+          if ('membership_change' === newMessage.kind) {
+            continue;
+          }
+          await callback(newMessage);
+        }
+
+        if (0 !== newMessages.length) {
+          lastGroupMessage = newMessages[newMessages.length - 1];
+          listOptions.sentAfterNs = lastGroupMessage.sentAtNs;
+        }
+      } while (0 !== newMessages.length);
+    }
   }
 
   private static extractInboxIdFromError = (e: any): string|null => {

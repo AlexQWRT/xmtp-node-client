@@ -9,6 +9,8 @@ import { addAddGroupMembersCommand } from './addGroupMembers';
 import { addDeleteGroupMembersCommand } from './deleteGroupMembers';
 import { XmtpService } from '../../utils/xmtp';
 import { addMyIdentifierCommand } from './myIdentifier';
+import { messageBusInstance } from '../../utils/messageBus';
+import { DecodedMessage, ExtractCodecContentTypes } from '@xmtp/node-sdk';
 
 
 export const addStartCommand = (program: commander.Command) => {
@@ -27,17 +29,12 @@ export const addStartCommand = (program: commander.Command) => {
         return;
       }
 
-      const messagesListener = new Promise(async () => {
-        const stream = await client.conversations.streamAllGroupMessages();
+      const messageHandler = (message: DecodedMessage<ExtractCodecContentTypes>) => {
+        messageBusInstance.handleMessage(message);
+      };
 
-        try {
-          for await (const message of stream) {
-            console.log("New message:", message);
-          }
-        } catch (error) {
-          console.error(error);
-        }
-      });
+      const newMessagesListenerThread = XmtpService.assignEventsHandler(client, messageHandler);
+      await XmtpService.syncHistory(client, messageHandler);
 
       const subProgram = new commander.Command();
       subProgram.exitOverride();

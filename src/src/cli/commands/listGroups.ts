@@ -28,7 +28,7 @@ export const addListGroupsCommand = (program: commander.Command) => {
           members: Array<GroupMember>,
         }>(async (resolve) => {
           const members = await group.members();
-          
+
           resolve({
             groupId: group.id,
             members,
@@ -50,7 +50,7 @@ export const addListGroupsCommand = (program: commander.Command) => {
       groupsWithMembers.forEach(({group, members}, groupId) => {
         writeLine(`${counter}. {name: '${group.name}', id: '${groupId}'}`);
         members.map((member: GroupMember) => {
-          writeLine(`  - {memberInboxId: '${member.inboxId}, ${member.permissionLevel}'}`);
+          writeLine(`  - {memberInboxId: '${member.inboxId}, permissionLevel: ${member.permissionLevel}'}`);
         });
 
         counter++;
