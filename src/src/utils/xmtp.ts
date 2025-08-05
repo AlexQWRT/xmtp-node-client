@@ -1,22 +1,29 @@
 import {
+  AsyncStream,
   Client,
   DecodedMessage,
   ExtractCodecContentTypes,
   Identifier,
-  IdentifierKind, ListMessagesOptions,
-  LogLevel,
+  IdentifierKind,
+  ListMessagesOptions,
   Signer,
   XmtpEnv
 } from '@xmtp/node-sdk';
-import { ethers } from 'ethers';
-import { GroupMessageKind, SortDirection } from '@xmtp/node-bindings';
+import {ethers} from 'ethers';
+import {GroupMessageKind, SortDirection} from '@xmtp/node-bindings';
+import {GroupUpdated} from "@xmtp/proto/ts/dist/types/mls/message_contents/transcript_messages.pb";
 
-export type MessageHandler = (message: DecodedMessage<ExtractCodecContentTypes>) => void|Promise<void>;
+export type MessageHandler = (message: DecodedMessage<ExtractCodecContentTypes>) => void | Promise<void>;
+
+const RETRY_DELAY_MS = 5000; // 5 секунд
+const HEARTBEAT_CHECK_INTERVAL_MS = 10000; // 10 секунд
+const HEARTBEAT_STALE_MS = 60000; // 60 секунд
+
 
 export class XmtpService {
-  private static client: Client|null = null;
+  private static client: Client | null = null;
 
-  public static getPersistentClient = (): Client|null => {
+  public static getPersistentClient = (): Client | null => {
     return this.client;
   };
 
@@ -26,7 +33,7 @@ export class XmtpService {
     return (this.client = createdClient);
   }
 
-  public static createClient = async (privateKey: string): Promise<Client|null> => {
+  public static createClient = async (privateKey: string): Promise<Client | null> => {
     const wallet = new ethers.Wallet(privateKey);
     const signer: Signer = {
       type: 'EOA',
@@ -87,7 +94,6 @@ export class XmtpService {
 
         return null;
       })
-    ;
   };
 
   public static publicAddressesToInboxesIds = async (
@@ -123,7 +129,7 @@ export class XmtpService {
 
     const inboxesIds: Array<string> = [];
 
-    inboxes.forEach((inboxId: string|null) => {
+    inboxes.forEach((inboxId: string | null) => {
       if (!!inboxId) {
         inboxesIds.push(inboxId);
       }
@@ -135,25 +141,46 @@ export class XmtpService {
   public static assignEventsHandler = (client: Client, callback: MessageHandler): Promise<void> => {
     return new Promise(async () => {
       while (true) {
-        const stream = await client.conversations.streamAllGroupMessages();
+        let stream: AsyncStream<DecodedMessage<string | GroupUpdated>>;
+        let heartbeatTimer: NodeJS.Timeout | undefined;
 
         try {
+          stream = await client.conversations.streamAllGroupMessages();
+
+          let lastMessageTime = Date.now();
+
+          heartbeatTimer = setInterval(() => {
+            if (Date.now() - lastMessageTime > HEARTBEAT_STALE_MS) {
+              if (stream) {
+                stream.return();
+              }
+            }
+          }, HEARTBEAT_CHECK_INTERVAL_MS);
+
           for await (const message of stream) {
+            lastMessageTime = Date.now();
             if (
-              undefined === message
-              || 'application' !== message.kind
-              || client.inboxId === message.senderInboxId
+              undefined === message ||
+              'application' !== message.kind ||
+              client.inboxId === message.senderInboxId
             ) {
               continue;
             }
             await callback(message);
           }
         } catch (error) {
-          console.error(error);
+          console.error('Stream error:', error);
+          console.log(`Waiting ${RETRY_DELAY_MS / 1000}s before retrying.`);
+          await this.sleep(RETRY_DELAY_MS);
+        } finally {
+          if (heartbeatTimer) {
+            clearInterval(heartbeatTimer);
+          }
         }
       }
-    })
+    });
   }
+
 
   public static syncHistory = async (client: Client, callback: MessageHandler): Promise<void> => {
     const groupsLastMessages: Map<string, DecodedMessage<ExtractCodecContentTypes> | undefined> = new Map();
@@ -206,7 +233,9 @@ export class XmtpService {
     }
   }
 
-  private static extractInboxIdFromError = (e: any): string|null => {
+  private static sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  private static extractInboxIdFromError = (e: any): string | null => {
     return /(?<=InboxID )[0-9a-f]{64}/.exec(e.toString())?.at(0) || null;
   }
 
