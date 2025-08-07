@@ -9,19 +9,19 @@ import {
   Signer,
   XmtpEnv
 } from '@xmtp/node-sdk';
-import {ethers} from 'ethers';
+import { ethers } from 'ethers';
 import {GroupMessageKind, SortDirection} from '@xmtp/node-bindings';
 import {GroupUpdated} from "@xmtp/proto/ts/dist/types/mls/message_contents/transcript_messages.pb";
 
 export type MessageHandler = (message: DecodedMessage<ExtractCodecContentTypes>) => void | Promise<void>;
 
-const RETRY_DELAY_MS = 5000; // 5 секунд
-const HEARTBEAT_CHECK_INTERVAL_MS = 10000; // 10 секунд
-const HEARTBEAT_STALE_MS = 60000; // 60 секунд
-
 
 export class XmtpService {
   private static client: Client | null = null;
+
+  private static RETRY_DELAY_MS = 5000; // 5s
+  private static HEARTBEAT_CHECK_INTERVAL_MS = 10000; // 10s
+  private static HEARTBEAT_STALE_MS = 60000; // 60s
 
   public static getPersistentClient = (): Client | null => {
     return this.client;
@@ -46,6 +46,7 @@ export class XmtpService {
     };
     const options = {
       env: this.getEnv(),
+      apiUrl: this.getApiUrl(),
       // loggingLevel: LogLevel.trace,
       structuredLogging: true,
       disableAutoRegister: false,
@@ -150,12 +151,12 @@ export class XmtpService {
           let lastMessageTime = Date.now();
 
           heartbeatTimer = setInterval(() => {
-            if (Date.now() - lastMessageTime > HEARTBEAT_STALE_MS) {
+            if (Date.now() - lastMessageTime > this.HEARTBEAT_STALE_MS) {
               if (stream) {
                 stream.return();
               }
             }
-          }, HEARTBEAT_CHECK_INTERVAL_MS);
+          }, this.HEARTBEAT_CHECK_INTERVAL_MS);
 
           for await (const message of stream) {
             lastMessageTime = Date.now();
@@ -170,8 +171,8 @@ export class XmtpService {
           }
         } catch (error) {
           console.error('Stream error:', error);
-          console.log(`Waiting ${RETRY_DELAY_MS / 1000}s before retrying.`);
-          await this.sleep(RETRY_DELAY_MS);
+          console.log(`Waiting ${this.RETRY_DELAY_MS / 1000}s before retrying.`);
+          await this.sleep(this.RETRY_DELAY_MS);
         } finally {
           if (heartbeatTimer) {
             clearInterval(heartbeatTimer);
@@ -243,8 +244,21 @@ export class XmtpService {
     return (process.env.XMTP_ENV as XmtpEnv) || 'dev';
   }
 
+  private static getApiUrl = (): string|undefined => {
+    return process.env.XMTP_API_URL || undefined;
+  };
+
   private static getDbName = (publicAddress: string): string => {
-    return `/app/resources/private/xmtp-dbs/${publicAddress}-${this.getEnv()}.db3`;
+    const apiUrl = this.getApiUrl();
+
+    return ''
+      .concat('/app/resources/private/xmtp-dbs/')
+      .concat(publicAddress)
+      .concat('-')
+      .concat(this.getEnv())
+      .concat(undefined === apiUrl ? '' : `-${apiUrl.replace(/[\\/:"*?<>|]/g, '')}`)
+      .concat('.db3')
+    ;
   }
 
   private static getIdentifier = (publicAddress: string): Identifier => ({

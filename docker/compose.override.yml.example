@@ -4,3 +4,5 @@ services:
     volumes:
       - ../src:/app
     command: bash -c
+    networks:
+      - net
